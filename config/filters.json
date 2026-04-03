@@ -1,0 +1,27 @@
+{
+  "conflictActors": [
+    "iran", "iranian", "irgc", "quds force",
+    "united states", "u.s.", "us military", "pentagon", "centcom",
+    "iraq", "iraqi",
+    "syria", "syrian",
+    "lebanon", "lebanese",
+    "yemen", "yemeni",
+    "bahrain",
+    "hezbollah", "houthis", "ansar allah",
+    "hamas",
+    "pmf", "popular mobilisation", "popular mobilization",
+    "israel", "israeli", "idf",
+    "strait of hormuz", "persian gulf", "red sea", "gulf of oman"
+  ],
+  "conflictTerms": [
+    "airstrike", "air strike", "missile", "drone", "strike",
+    "bomb", "bombing", "attack", "military", "war",
+    "conflict", "escalation", "retaliation", "ceasefire",
+    "sanctions", "troops", "deployment", "naval",
+    "nuclear", "enrichment", "proxy",
+    "casualties", "killed", "wounded",
+    "invasion", "occupation", "blockade", "interception",
+    "fighter jet", "warship", "carrier",
+    "tension", "hostilities", "clashes"
+  ]
+}

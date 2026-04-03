@@ -1,0 +1,14 @@
+{
+  "name": "me-war-tracker",
+  "version": "1.0.0",
+  "description": "Real-time RSS feed aggregator for Middle East conflict coverage",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^9.4.3",
+    "express": "^4.18.3",
+    "rss-parser": "^3.13.0"
+  }
+}

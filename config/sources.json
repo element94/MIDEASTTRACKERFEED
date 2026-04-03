@@ -1,0 +1,14 @@
+[
+  {
+    "name": "Al Jazeera",
+    "url": "https://www.aljazeera.com/xml/rss/all.xml"
+  },
+  {
+    "name": "BBC Middle East",
+    "url": "https://feeds.bbci.co.uk/news/world/middle_east/rss.xml"
+  },
+  {
+    "name": "Middle East Monitor",
+    "url": "https://www.middleeastmonitor.com/feed/"
+  }
+]

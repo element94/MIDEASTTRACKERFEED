@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Middle East Conflict Tracker</title>
+  <style>
+    /* -------------------------------------------------------------------------
+       Reset & base
+    --------------------------------------------------------------------------*/
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #0d0d0d;
+      color: #c9d1d9;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 15px;
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+
+    /* -------------------------------------------------------------------------
+       Header
+    --------------------------------------------------------------------------*/
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: #161b22;
+      border-bottom: 1px solid #21262d;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    header h1 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #e6edf3;
+      letter-spacing: 0.01em;
+      flex: 1;
+    }
+
+    /* Live status indicator */
+    #status {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.78rem;
+      color: #8b949e;
+      flex-shrink: 0;
+    }
+
+    #status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #484f58;
+      flex-shrink: 0;
+      transition: background 0.4s;
+    }
+
+    #status-dot.connecting  { background: #9e6a03; }   /* amber  */
+    #status-dot.live        { background: #3fb950; }   /* green  */
+    #status-dot.reconnecting{ background: #f85149; }   /* red    */
+
+    /* Item count badge */
+    #item-count {
+      margin-left: 14px;
+      font-size: 0.75rem;
+      color: #484f58;
+    }
+
+    /* -------------------------------------------------------------------------
+       Feed
+    --------------------------------------------------------------------------*/
+    #feed {
+      max-width: 740px;
+      margin: 0 auto;
+      padding: 20px 16px 60px;
+    }
+
+    /* State messages: loading / empty / error */
+    #state-msg {
+      text-align: center;
+      color: #484f58;
+      padding: 60px 0;
+      font-size: 0.9rem;
+    }
+
+    /* -------------------------------------------------------------------------
+       Feed items
+    --------------------------------------------------------------------------*/
+    .item {
+      padding: 13px 0;
+      border-bottom: 1px solid #21262d;
+    }
+
+    /* Highlight the very top of the list */
+    .item:first-of-type {
+      border-top: 1px solid #21262d;
+    }
+
+    .item-headline {
+      display: block;
+      color: #c9d1d9;
+      text-decoration: none;
+      font-size: 0.95rem;
+      font-weight: 500;
+      line-height: 1.45;
+    }
+
+    .item-headline:hover,
+    .item-headline:focus {
+      color: #58a6ff;
+      text-decoration: underline;
+      outline: none;
+    }
+
+    .item-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin-top: 5px;
+      font-size: 0.76rem;
+      color: #484f58;
+    }
+
+    .item-source {
+      color: #8b949e;
+      font-weight: 500;
+    }
+
+    /* Separator dot between source and time */
+    .item-meta-sep::before {
+      content: '·';
+    }
+
+    /* -------------------------------------------------------------------------
+       New-item flash animation
+       Fades in from a very subtle green tint to transparent over 2 s.
+    --------------------------------------------------------------------------*/
+    @keyframes flash-in {
+      0%   { background-color: rgba(63, 185, 80, 0.08); }
+      100% { background-color: transparent; }
+    }
+
+    .item-new {
+      animation: flash-in 2s ease-out forwards;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Middle East Conflict Tracker</h1>
+  <div id="status">
+    <div id="status-dot" class="connecting"></div>
+    <span id="status-label">Connecting…</span>
+  </div>
+  <span id="item-count"></span>
+</header>
+
+<main id="feed">
+  <p id="state-msg">Loading…</p>
+</main>
+
+<script>
+  'use strict';
+
+  // ---------------------------------------------------------------------------
+  // Element refs
+  // ---------------------------------------------------------------------------
+  const feed        = document.getElementById('feed');
+  const stateMsg    = document.getElementById('state-msg');
+  const dot         = document.getElementById('status-dot');
+  const statusLabel = document.getElementById('status-label');
+  const itemCount   = document.getElementById('item-count');
+
+  // Track rendered GUIDs to prevent duplicates across initial load + SSE
+  const renderedGuids = new Set();
+
+  // ---------------------------------------------------------------------------
+  // Utilities
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Format an ISO date string as a human-readable relative time.
+   * Returns 'just now' | 'Xm ago' | 'Xh ago' | 'Xd ago'.
+   * Returns '' for missing or unparseable dates.
+   * @param {string} iso
+   * @returns {string}
+   */
+  function relativeTime(iso) {
+    if (!iso) return '';
+    const ms = Date.now() - new Date(iso).getTime();
+    if (isNaN(ms) || ms < 0) return '';
+    const mins = Math.floor(ms / 60_000);
+    if (mins <  1) return 'just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs  < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  }
+
+  /**
+   * Validate that a URL uses http or https before placing it in an href.
+   * Returns '#' for anything else (e.g. javascript: URLs).
+   * @param {string} url
+   * @returns {string}
+   */
+  function safeUrl(url) {
+    try {
+      const { protocol } = new URL(url);
+      return (protocol === 'https:' || protocol === 'http:') ? url : '#';
+    } catch {
+      return '#';
+    }
+  }
+
+  /**
+   * Build a feed item DOM node without using innerHTML for user-controlled data.
+   * All text content is assigned via .textContent; href is validated first.
+   * @param {{ guid, title, link, sourceName, published }} item
+   * @param {boolean} [isNew=false] - apply the flash-in highlight
+   * @returns {HTMLElement}
+   */
+  function createItemEl(item, isNew = false) {
+    const article = document.createElement('article');
+    article.className = 'item' + (isNew ? ' item-new' : '');
+    article.dataset.guid = item.guid;
+
+    // Headline link
+    const a = document.createElement('a');
+    a.className = 'item-headline';
+    a.href      = safeUrl(item.link);
+    a.target    = '_blank';
+    a.rel       = 'noopener noreferrer';
+    a.textContent = item.title || '(no title)';
+
+    // Meta row
+    const meta = document.createElement('div');
+    meta.className = 'item-meta';
+
+    const source = document.createElement('span');
+    source.className = 'item-source';
+    source.textContent = item.sourceName || '';
+
+    // <time> gives browsers and screen readers the machine-readable date;
+    // textContent holds the human-readable relative string.
+    // The refreshTimestamps() interval updates textContent periodically.
+    const sep = document.createElement('span');
+    sep.className = 'item-meta-sep';
+
+    const time = document.createElement('time');
+    time.dateTime   = item.published || '';
+    time.textContent = relativeTime(item.published);
+
+    meta.append(source, sep, time);
+    article.append(a, meta);
+    return article;
+  }
+
+  /** Remove the loading/empty/error state message if it's still present. */
+  function clearStateMsg() {
+    if (stateMsg && stateMsg.parentNode) stateMsg.remove();
+  }
+
+  /** Update the item count badge in the header. */
+  function updateCount() {
+    const n = renderedGuids.size;
+    itemCount.textContent = n === 0 ? '' : `${n} item${n === 1 ? '' : 's'}`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Timestamp refresh
+  // Relative times ("5m ago") go stale if the page is left open.
+  // Re-render every 60 s so they stay accurate without a page reload.
+  // ---------------------------------------------------------------------------
+  setInterval(() => {
+    feed.querySelectorAll('time[datetime]').forEach(el => {
+      el.textContent = relativeTime(el.dateTime);
+    });
+  }, 60_000);
+
+  // ---------------------------------------------------------------------------
+  // Initial load — GET /api/items
+  // Populates the feed with the last 24 h of stored items before SSE connects.
+  // ---------------------------------------------------------------------------
+  fetch('/api/items')
+    .then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .then(items => {
+      if (items.length === 0) {
+        stateMsg.textContent = 'No recent items yet — waiting for the next poll…';
+        return;
+      }
+
+      clearStateMsg();
+
+      // Items arrive sorted newest-first from the server; append in order
+      // so the DOM order matches (newest at top).
+      for (const item of items) {
+        if (renderedGuids.has(item.guid)) continue;
+        renderedGuids.add(item.guid);
+        feed.appendChild(createItemEl(item));
+      }
+
+      updateCount();
+    })
+    .catch(err => {
+      console.error('[feed] Failed to load items:', err);
+      stateMsg.textContent = 'Could not load items — is the server running?';
+    });
+
+  // ---------------------------------------------------------------------------
+  // SSE stream — GET /api/stream
+  // EventSource automatically reconnects on failure using the retry interval
+  // set by the server. onopen / onerror reflect the current connection state.
+  // ---------------------------------------------------------------------------
+  const source = new EventSource('/api/stream');
+
+  source.onopen = () => {
+    dot.className     = 'live';
+    statusLabel.textContent = 'Live';
+  };
+
+  source.onerror = () => {
+    // onerror fires both on initial failure and on mid-stream disconnection.
+    // The browser will automatically retry; we just reflect the state.
+    dot.className     = source.readyState === EventSource.CONNECTING
+      ? 'connecting'
+      : 'reconnecting';
+    statusLabel.textContent = 'Reconnecting…';
+  };
+
+  source.onmessage = event => {
+    let item;
+    try {
+      item = JSON.parse(event.data);
+    } catch (err) {
+      console.error('[sse] Malformed event data:', event.data);
+      return;
+    }
+
+    // Skip if already rendered (can happen if the SSE event arrives before
+    // the /api/items fetch completes, or on a quick reconnect replay)
+    if (renderedGuids.has(item.guid)) return;
+    renderedGuids.add(item.guid);
+
+    clearStateMsg();
+    feed.prepend(createItemEl(item, /* isNew */ true));
+    updateCount();
+  };
+</script>
+
+</body>
+</html>
